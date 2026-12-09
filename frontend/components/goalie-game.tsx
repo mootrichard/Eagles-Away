@@ -5,6 +5,7 @@ import { GOAL_LEFT, GOAL_LINE, GOAL_RIGHT, SPOT_Y, type GoalieState, aim, ballAt
 const BEST_KEY = "cpfc-goalie-best";
 const BLUE = "#0055a5", RED = "#ee2e24", GOLD = "#ffda69";
 const BALL_RADIUS = 12;
+const BALL_FAR_RADIUS = 7;
 
 // The game does not animate until the player starts it.
 export function GoalieGame() {
@@ -16,6 +17,7 @@ export function GoalieGame() {
     const el = canvas.current;
     const ctx = el?.getContext("2d");
     if (!el || !ctx) return;
+    const panels = soccerBallPanels();
     let state: GoalieState = initialGoalie();
     try { state = { ...state, best: Number(localStorage.getItem(BEST_KEY)) || 0 }; } catch { /* storage blocked */ }
     let frame = 0, last = 0, width = 0, height = 0;
@@ -119,11 +121,11 @@ export function GoalieGame() {
         if (animate && result.progress < 0.55) drawSaveImpact(ctx, px(result.impactX), line, result.progress / 0.55);
         ctx.save();
         ctx.globalAlpha = Math.min(1, (1 - result.progress) * 3);
-        drawBall(ctx, px(result.x), py(result.y), 5 + result.depth * (BALL_RADIUS - 5));
+        drawBall(ctx, panels, px(result.x), py(result.y), result.depth);
         ctx.restore();
       } else if (state.shot) {
         const ball = ballAt(state.shot);
-        drawBall(ctx, px(ball.x), py(ball.y), 5 + ball.depth * (BALL_RADIUS - 5));
+        drawBall(ctx, panels, px(ball.x), py(ball.y), ball.depth);
       }
       // Scoreboard and prompts.
       ctx.textAlign = "left"; ctx.textBaseline = "top";
@@ -206,17 +208,32 @@ function drawSaveBadge(ctx: CanvasRenderingContext2D, x: number, y: number, labe
   ctx.restore();
 }
 
-function drawBall(ctx: CanvasRenderingContext2D, x: number, y: number, r: number) {
+function soccerBallPanels() {
+  const panels = new Path2D("M0 -.38 L.36 -.12 .22 .31 -.22 .31 -.36 -.12 Z");
+  const rim = new Path2D("M-.26 -1.1 H.26 L.28 -.82 0 -.62 -.28 -.82 Z");
+  const rotation = new DOMMatrix();
+  for (let i = 0; i < 5; i++) {
+    panels.addPath(rim, rotation);
+    rotation.rotateSelf(72);
+  }
+  return panels;
+}
+
+function drawBall(ctx: CanvasRenderingContext2D, panels: Path2D, x: number, y: number, depth: number) {
+  const r = BALL_FAR_RADIUS + depth * (BALL_RADIUS - BALL_FAR_RADIUS);
   ctx.save();
   ctx.fillStyle = "#0002"; ctx.beginPath(); ctx.ellipse(x, y + r * 0.9, r * 0.9, r * 0.3, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = "#fff"; ctx.strokeStyle = "#111"; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-  ctx.fillStyle = "#111"; ctx.beginPath();
-  for (let i = 0; i < 5; i++) {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / 5;
-    const fn = i ? ctx.lineTo : ctx.moveTo;
-    fn.call(ctx, x + Math.cos(a) * r * 0.42, y + Math.sin(a) * r * 0.42);
-  }
+  ctx.translate(x, y);
+  ctx.scale(r, r);
+  ctx.beginPath();
+  ctx.arc(0, 0, 1, 0, Math.PI * 2);
+  ctx.fillStyle = "#fff";
   ctx.fill();
+  ctx.strokeStyle = "#111";
+  ctx.lineWidth = 1 / r;
+  ctx.stroke();
+  ctx.clip();
+  ctx.fillStyle = "#111";
+  ctx.fill(panels);
   ctx.restore();
 }
